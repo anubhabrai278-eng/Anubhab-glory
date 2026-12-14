@@ -1666,20 +1666,28 @@ class AccountGenerator:
                         errs.append(reason)
                         return None
 
-                _emit(f"[WARN] Retrying bot #{slot_num} ({reason})...")
-                p_url2 = _pick_egress_proxy(exclude={p_url} if p_url else None)
-                sess2 = _build_session(proxy_url=p_url2)
-                try:
-                    retry_acc = cls.create_one(
-                        region=region, prefix=clean_prefix, session=sess2, active_mode=active_mode,
-                        bio=bio, clan_id=clan_id, error_out=local_errs, proxy_url=p_url2,
-                        owner_username=owner_username, group_id=group_id,
-                    )
-                finally:
+                retry_acc = None
+                for _rt in range(5):  # keep retrying this slot so the squad fills up
+                    _emit(f"[WARN] Retrying bot #{slot_num} ({reason}) try {_rt + 1}/5...")
+                    p_url2 = _pick_egress_proxy(exclude={p_url} if p_url else None)
+                    sess2 = _build_session(proxy_url=p_url2)
                     try:
-                        sess2.close()
-                    except Exception:
-                        pass
+                        retry_acc = cls.create_one(
+                            region=region, prefix=clean_prefix, session=sess2, active_mode=active_mode,
+                            bio=bio, clan_id=clan_id, error_out=local_errs, proxy_url=p_url2,
+                            owner_username=owner_username, group_id=group_id,
+                        )
+                    finally:
+                        try:
+                            sess2.close()
+                        except Exception:
+                            pass
+                    if retry_acc:
+                        break
+                    reason = local_errs[-1] if local_errs else reason
+                    if "429" in reason and proxy_cnt == 0:
+                        break
+                    time.sleep(1.0)
                 if retry_acc:
                     with done_lock:
                         done_counter[0] += 1
