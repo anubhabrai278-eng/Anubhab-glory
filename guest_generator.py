@@ -1364,7 +1364,7 @@ class AccountGenerator:
 
                     res_json = None
                     login_payload = b""
-                    for _login_att in range(3):
+                    for _login_att in range(5):  # server may need a moment before the new account is visible
                         mp, lp = build_login_and_data_payloads(
                             access_token, open_id, platform, game_version, lang, reg_upper, client_ip, device_id=device_id, device_profile=dev_prof
                         )
@@ -1372,7 +1372,7 @@ class AccountGenerator:
                         if res_json and (("8" in res_json) or (8 in res_json)):
                             login_payload = lp
                             break
-                        time.sleep(0.2)
+                        time.sleep(0.4 if _login_att == 0 else 1.5)
 
                     if not res_json:
                         cls.last_error = f"name={nick} reg={getattr(api, 'last_reg_body', b'')!r} | " + (api.last_error or "MajorLogin failed")
