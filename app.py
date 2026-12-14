@@ -2458,22 +2458,30 @@ async def _verify_bots_in_guild(clan_id: str, region: str, account_ids: List[str
     try:
         if not clan_id or not str(clan_id).isdigit() or not account_ids:
             return
-        await asyncio.sleep(3.5)
-        info = await fetch_clan_info_live(str(clan_id), region=region, force=True)
-        mg = (info or {}).get("member_glory") or {}
-        if not mg:
-            bot_state.log(f"[CLAN CHECK] Guild {clan_id} (#{group_id}): could not fetch member list yet", "warning")
-            return
-        matched = [aid for aid in account_ids if str(aid) in mg]
-        if len(matched) == len(account_ids):
-            bot_state.log(f"[CLAN CHECK] {len(matched)}/{len(account_ids)} bots confirmed INSIDE Guild {clan_id} (#{group_id})!", "success")
-        elif len(matched) > 0:
-            bot_state.log(f"[CLAN WARN] Only {len(matched)}/{len(account_ids)} bots inside Guild {clan_id}. Check Guild slots/Auto-Accept.", "warning")
-        else:
-            bot_state.log(
-                f"[CLAN WARN] 0/{len(account_ids)} bots inside Guild {clan_id}! Guild may require manual Approval, Level > 2, or is full — bots won't earn Guild Glory until accepted!",
-                "error",
-            )
+        # Join requests take a while to show up in the member list: re-check a few times
+        # before warning (old code checked once after 3.5s and gave false "0/N" warnings).
+        _delays = (3.5, 12.0, 30.0)
+        for _i, _d in enumerate(_delays):
+            await asyncio.sleep(_d)
+            _last = (_i == len(_delays) - 1)
+            info = await fetch_clan_info_live(str(clan_id), region=region, force=True)
+            mg = (info or {}).get("member_glory") or {}
+            if not mg:
+                if _last:
+                    bot_state.log(f"[CLAN CHECK] Guild {clan_id} (#{group_id}): could not fetch member list yet", "warning")
+                continue
+            matched = [aid for aid in account_ids if str(aid) in mg]
+            if len(matched) == len(account_ids):
+                bot_state.log(f"[CLAN CHECK] {len(matched)}/{len(account_ids)} bots confirmed INSIDE Guild {clan_id} (#{group_id})!", "success")
+                return
+            if _last:
+                if len(matched) > 0:
+                    bot_state.log(f"[CLAN WARN] Only {len(matched)}/{len(account_ids)} bots inside Guild {clan_id}. Check Guild slots/Auto-Accept.", "warning")
+                else:
+                    bot_state.log(
+                        f"[CLAN WARN] 0/{len(account_ids)} bots inside Guild {clan_id} after 45s! Guild may require manual Approval, Level > 2, or is full - bots won't earn Guild Glory until accepted!",
+                        "error",
+                    )
     except Exception:
         pass
 

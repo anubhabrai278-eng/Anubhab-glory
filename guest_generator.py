@@ -1743,6 +1743,21 @@ class AccountGenerator:
                     except Exception:
                         pass
 
+            # Last resort: fill remaining slots ONE BY ONE (no parallel load -> fewer rejections)
+            for _round in range(3):
+                missing = target_count - len(results)
+                if missing <= 0 or rate_limited_flag[0]:
+                    break
+                _emit(f"[RETRY] Round {_round + 1}/3: {missing} bot(s) still missing, trying one by one...")
+                for _ in range(missing):
+                    try:
+                        acc = _worker(len(results) + 1)
+                    except Exception:
+                        acc = None
+                    if acc and len(results) < target_count:
+                        results.append(acc)
+                    time.sleep(1.0)
+
         if not results and errs:
             cls.last_error = errs[-1]
             _emit(f"[DIAG] Upstream reason: {errs[-1]}")
