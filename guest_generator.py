@@ -1364,7 +1364,7 @@ class AccountGenerator:
 
                     res_json = None
                     login_payload = b""
-                    for _login_att in range(5):  # server may need a moment before the new account is visible
+                    for _login_att in range(3):
                         mp, lp = build_login_and_data_payloads(
                             access_token, open_id, platform, game_version, lang, reg_upper, client_ip, device_id=device_id, device_profile=dev_prof
                         )
@@ -1372,7 +1372,7 @@ class AccountGenerator:
                         if res_json and (("8" in res_json) or (8 in res_json)):
                             login_payload = lp
                             break
-                        time.sleep(0.4 if _login_att == 0 else 1.5)
+                        time.sleep(0.2)
 
                     if not res_json:
                         cls.last_error = f"name={nick} reg={getattr(api, 'last_reg_body', b'')!r} | " + (api.last_error or "MajorLogin failed")
@@ -1666,28 +1666,20 @@ class AccountGenerator:
                         errs.append(reason)
                         return None
 
-                retry_acc = None
-                for _rt in range(5):  # keep retrying this slot so the squad fills up
-                    _emit(f"[WARN] Retrying bot #{slot_num} ({reason}) try {_rt + 1}/5...")
-                    p_url2 = _pick_egress_proxy(exclude={p_url} if p_url else None)
-                    sess2 = _build_session(proxy_url=p_url2)
+                _emit(f"[WARN] Retrying bot #{slot_num} ({reason})...")
+                p_url2 = _pick_egress_proxy(exclude={p_url} if p_url else None)
+                sess2 = _build_session(proxy_url=p_url2)
+                try:
+                    retry_acc = cls.create_one(
+                        region=region, prefix=clean_prefix, session=sess2, active_mode=active_mode,
+                        bio=bio, clan_id=clan_id, error_out=local_errs, proxy_url=p_url2,
+                        owner_username=owner_username, group_id=group_id,
+                    )
+                finally:
                     try:
-                        retry_acc = cls.create_one(
-                            region=region, prefix=clean_prefix, session=sess2, active_mode=active_mode,
-                            bio=bio, clan_id=clan_id, error_out=local_errs, proxy_url=p_url2,
-                            owner_username=owner_username, group_id=group_id,
-                        )
-                    finally:
-                        try:
-                            sess2.close()
-                        except Exception:
-                            pass
-                    if retry_acc:
-                        break
-                    reason = local_errs[-1] if local_errs else reason
-                    if "429" in reason and proxy_cnt == 0:
-                        break
-                    time.sleep(1.0)
+                        sess2.close()
+                    except Exception:
+                        pass
                 if retry_acc:
                     with done_lock:
                         done_counter[0] += 1
@@ -1742,21 +1734,6 @@ class AccountGenerator:
                             results.append(acc)
                     except Exception:
                         pass
-
-            # Last resort: fill remaining slots ONE BY ONE (no parallel load -> fewer rejections)
-            for _round in range(3):
-                missing = target_count - len(results)
-                if missing <= 0 or rate_limited_flag[0]:
-                    break
-                _emit(f"[RETRY] Round {_round + 1}/3: {missing} bot(s) still missing, trying one by one...")
-                for _ in range(missing):
-                    try:
-                        acc = _worker(len(results) + 1)
-                    except Exception:
-                        acc = None
-                    if acc and len(results) < target_count:
-                        results.append(acc)
-                    time.sleep(1.0)
 
         if not results and errs:
             cls.last_error = errs[-1]
